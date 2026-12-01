@@ -3,7 +3,7 @@ import polars as pl
 import numpy as np
 import requests as rq
 
-from typing import Iterable, Sequence
+from typing import Iterable, Sequence, Literal
 from warnings import warn, filterwarnings
 from urllib.parse import urlencode
 from datetime import datetime, date, timedelta
@@ -71,12 +71,13 @@ def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
     return info
 
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/zcyc.json?',
-                      unrelated_args=['engine'],
-                      to_format=['engine']
+                      unrelated_args=('engine'),
+                      to_format=('engine')
                       )
 def engine_zcyc(engine:str,
                 date: str,
                 lang: str = 'en',
+                **kwargs_section
                 ) -> dict[str, pl.DataFrame]:
     '''
     Zero-coupon yield curve
@@ -217,7 +218,8 @@ def candles(tickers: str | Iterable[str],
 #MARKETS
 
 def available_markets(engine: str,
-                      lang: str = 'en') -> pl.DataFrame:
+                      lang: str = 'en',
+                      ) -> pl.DataFrame:
 
     '''
     Corresponds to https://iss.moex.com/iss/reference/343
@@ -240,11 +242,12 @@ def available_markets(engine: str,
                        separator=';')
 
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}.json?',
-                      unrelated_args=('engine', 'market'),
+                      unrelated_args=(),
                       to_format=('engine', 'market'))
 def market_info(engine: str,
                 market: str,
-                lang: str = 'en'
+                lang: str = 'en',
+                **kwargs_section
                 ) -> dict[str, str]:
 
     '''
@@ -261,6 +264,78 @@ def market_info(engine: str,
     '''
 
     return locals()
+
+#419
+#TODO: add documentation and section-specific arguments
+@QueryFunctionFactory(base_url="https://iss/engines/{}/markets/{}/securities.json?",
+                      unrelated_args=(),
+                      to_format=('engine', 'market'))
+def securities_in_market_info(
+        engine: str,
+        market: str,
+        head: int = 0,
+        marketprice_board: int = 0,
+        primary_board: int = 0, #can be 1
+        index: str | None = None,
+        security_collection,
+        previous_session,
+        securities: Iterable[str] | None = None,
+        sort_column: str | None = None,
+        sort_order: Literal["asc", "desc"] | None = None,
+        leaders,
+        nearest,
+        assets: Iterable[str] | None = None,
+        sectypes: Iterable[str] | None = None,
+        lang: Literal["ru", "en"] = "en",
+        **kwargs_sections
+        ) -> dict[str, str | int]:
+    '''
+    Provides information on securities on a given market
+    '''
+
+    kwargs = locals()
+
+    for kwarg in kwargs:
+        if kwarg is None:
+            del kwargs[kwarg]
+
+    return kwargs_all 
+
+#347
+#TODO: add documentation and section-specific arguments
+@QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}.json?",
+                      to_format=("engine", "market", "security")
+                      unrelated_args=())
+def security_info(
+        engine: str,
+        market: str,
+        head: int = 0,
+        marketprice_board: int = 0,
+        primary_board: int = 0, #can be 1
+        index: str | None = None,
+        security_collection,
+        previous_session,
+        securities: Iterable[str] | None = None,
+        sort_column: str | None = None,
+        sort_order: Literal["asc", "desc"] | None = None,
+        leaders,
+        nearest,
+        assets: Iterable[str] | None = None,
+        sectypes: Iterable[str] | None = None,
+        lang: Literal["ru", "en"] = "en",
+        **kwargs_section
+        ) -> dict[str, str]:
+    '''
+    Provides information on one security 
+    '''
+
+    for kwarg in kwargs:
+        if kwarg is None:
+            del kwargs[kwarg]
+
+    return locals()
+
+
 
 def secstats(engine: str,
              market: str,
@@ -316,6 +391,7 @@ def market_zcyc(engine: str,
                 frm: str = '2000-01-01',
                 tll: str = '2100-01-01',
                 start: int = 0,
+                **kwargs_section
                 ) -> dict[str, pl.DataFrame]:
 
     '''

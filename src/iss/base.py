@@ -5,13 +5,14 @@ import datetime as dt
 
 import inspect
 
+from copy import deepcopy
 from tqdm import tqdm
 from abc import ABC, abstractmethod
 from io import BytesIO
 from functools import wraps
 from dataclasses import dataclass, make_dataclass, fields
 from urllib.parse import urlencode
-from typing import Callable, Iterable, Any
+from typing import Callable, Iterable, Any, Literal
 
 from iss._utils import *
 
@@ -26,7 +27,167 @@ __all__ = ['list_securities', 'security_specs', 'indxs4secs',
            'turnover_cols']
 
 
-#TODO: add string literals
+
+VERIFY = None
+
+
+#TODO: make a method for OAS calculation 
+class Security:
+    '''
+    Object representing a general security (stock/bond)
+
+    Attributes:
+
+        SECID
+        ISSUENAME
+        NAME
+        SHORTNAME
+        ISIN
+        ISSUESIZE
+        FACEVALUE
+        FACEUNIT
+        ISSUEDATE
+        LATNAME
+        HASPROSPECTUS
+        HASDEFAULT
+        HASTECHNICALDEFAULT
+        EMITENTMISMATCHCUR
+        LISTLEVEL
+        INCLUDEDBYMOEX
+        ISQUALIFIEDINVESTORS
+        MORNINGSESSION
+        EVENINGSESSION
+        TYPENAME
+        GROUP
+        TYPE
+        GROUPNAME
+        EMITTER_ID
+
+    '''
+
+    def __init__(self,
+                 ticker: str,
+                 date: date = datetime.now().date(),
+                 verbose: bool = False
+                 ) -> None:
+        '''
+        Inputs:
+
+            ticker: str - ticker of the security on MOEX
+            date: datetime.date - date to evaluate the security on, defaults to the current date 
+            verbose: bool - verbosity flag
+        '''
+
+
+        if verbose:
+            print(f'Fetching general info on security {ticker}...')
+
+        #get the general info on the instrument
+        contents = rq.get(f"https://iss.moex.com/iss/securities/{ticker}.json?lang=en",
+                          verify=False)
+        contents.raise_for_status()
+        package = contents.json()
+
+        for key in package.keys():
+            if key == "description":
+                for data in package[key]["data"]:
+                    if verbose:
+                        print((f'Adding attribute {data[0].lower()} to the information'
+                               f'on {ticker}...'))
+
+                    data[2] = str(data[2]) if data[3] == 'string' else\
+                            datetime.strptime(data[2], '%Y-%m-%d').date() if\
+                                data[3] == 'date' else\
+                            bool(data[2]) if data[3] == 'boolean' else\
+                            float(data[2]) if data[3] == 'number' else\
+                            data[2]
+                    setattr(self, data[0].lower(), data[2])
+
+
+            #TODO: make it so it adequately collects info on boards, it's FU rn cause I need it ASAP
+            elif key == 'boards':
+                self.boards = set()
+                self.engines = set()
+                for data in package[key]["data"]:
+                    self.boards.add(data[1])
+                    self.engines.add(data[7])
+
+                self.boards = tuple(sorted(list(self.boards)))
+                self.engines = tuple(sorted(list(self.engines)))
+
+        print(f'Attempting to fetch coupon schedule for security {ticker}...')
+
+        #get the coupon schedule for the future coupons
+        cnt = rq.get(f"https://iss.moex.com/iss/securities/{ticker}/bondization.json?lang=en",
+                     verify=False)
+        cnt.raise_for_status()
+        package = cnt.json()
+
+        #TODO: from the bondization content fetch offers and amortizations, those are needed for OAS 
+        cols = package['coupons']['columns']
+        i_date, i_val = cols.index('coupondate'), cols.index('value')
+
+        self.date = date
+        pairs = [(datetime.strptime(r[i_date], "%Y-%m-%d").date(), r[i_val])
+                 for r in package['coupons']['data']]
+        pairs = [(d, v) for d, v in pairs if (d - self.date).days > 0]
+
+        if len(pairs) != 0:
+
+            self.dates   = [d for d, _ in pairs]
+            self.coupons = np.array([v for _, v in pairs], dtype=np.float64)
+            
+            #time in years until next coupon payment
+            self.tenors  = np.array([(d - self.date).days for d in self.dates],
+                                    dtype=np.float64) / N_TRADING_DAYS
+
+
+        #to be defined in the self.calculate_PV
+        self.PV = None
+
+    #Here we use the Yield Curve Model to predict the ZCYC for future dates
+    def calculate_PV(self,
+                     date: datetime.date | None = None,
+                     calc_type: Literal['PV', 'D'] = 'PV'):
+
+        if date is None:
+            date = self.date 
+
+        if self.typename == 'Bond':
+
+            if calc_type == 'PV':
+
+                if date <= datetime.now().date():
+
+                    #get ZCYC for the corresponding engines (right now we average over engines)
+                    
+                    response = rq.get(f'https://iss.moex.com/iss/engines/stock/zcyc.json',
+                                      verify=False)
+                    response.raise_for_status()
+                    package = response.json()
+                    zcyc = pl.DataFrame(
+                            data=map(
+                                lambda row: row[2:],
+                                package['yearyields']['data']
+                                ),
+                            schema=list(
+                                package['yearyields']['metadata'].keys()
+                                )[2:]
+                            )
+
+                    print(zcyc)
+
+                else:
+
+                    #here we are in the projection territory 
+                    
+
+
+
+                self.PV = self.facevalue / np.exp()
+
+        return 1
+
 
 class AbstractFunctionFactory(ABC):
 
@@ -172,7 +333,22 @@ class TickerFunctionFactory(AbstractFunctionFactory):
 class QueryFunctionFactory(AbstractFunctionFactory):
 
     '''
-    Factory for queries with several outputs
+    Factory for queries with several outputs (sections)
+
+    For example, the result of a GET request is:
+
+    securities
+
+        """some data"""
+
+    marketdata
+
+        """some data"""
+
+    Here there are clearly two sections: `securities` and `marketdata` 
+    This is where this function factory comes in to split the result and the input arguments
+        among the sections
+
     '''
 
     __slots__ = ['base_url', 'unrelated_args', 'to_format']
@@ -180,18 +356,33 @@ class QueryFunctionFactory(AbstractFunctionFactory):
     def __init__(self,
                  base_url: str,
                  unrelated_args: Iterable[str],
-                 to_format: Iterable[str]
+                 to_format: Iterable[str],
+                 section_kwargs: dict[str, str] | None = None
                  ) -> None:
         '''
         Inputs:
+            
             base_url: str - the base url for the GET request
+            
             unrelated_args: Iterable[str] - arguments that are neither arguments for the function
                 according to its MOEX ISS API reference nor the ones in `to_format` argument
-            to_format: arguments that are missing in the base_url
+            
+            to_format: Iterale[str] - arguments that are not in the base_url
+            
+            section_kwargs: dict[str, str] - arguments that are per section. By default all passed
+                arguments will be assumed to be a part of one (the main/ first) section.
+                To indicate that the argument is either not a part of the main section or is a 
+                part of some other section the passed argument should look as follows:
+                    `section_kwarg`
+
+                This syntax is not required for kwargs that are specific to only one section and 
+                are not present in other sections
         '''
 
 
         super().__init__(base_url, unrelated_args, to_format)
+
+        self.section_kwargs = section_kwargs if section_kwargs is not None else {}
 
     def __call__(self,
                  func: Callable[..., dict[str, pl.DataFrame]]
@@ -214,10 +405,20 @@ class QueryFunctionFactory(AbstractFunctionFactory):
                 and mutating it into dictionary with names
                 of the sections as keys and corresponding
                 DataFrames as values
+            Accepts only .json files
             '''
 
 
             kwargs = func(*args, **kwargs)
+
+            if self.section_kwargs:
+                #assign args specific to each section
+                for kwarg in kwargs.keys():
+                    for section in self.section_kwargs.keys():
+                        if kwarg.startswith(section):
+                            section, kwarg_nm = kwarg.split('_', maxplit=1)
+                            kwargs[f"{section}.{kwarg_nm}"] = deepcopy(kwargs[kwarg])
+                            del kwargs[kwarg]
 
             check_connection()
             
@@ -373,10 +574,10 @@ def list_securities(q: str,
                     group_by: str = '',
                     start: int = 0,
                     end: int | None = None,
-                    group_by_filter: str='',
+                    group_by_filter: str = '',
                     verbose: bool=True,
-                    lang: str='en',
-                    out: str = 'polars',
+                    lang: Literal['en', 'ru'] = 'en',
+                    out: Literal['polars', 'pandas', 'polars_lazy'] = 'polars',
                     timeout: int = 5
                     ) -> pd.DataFrame | pl.DataFrame | pl.LazyFrame:
 
@@ -403,9 +604,9 @@ def list_securities(q: str,
 
         verbose: bool - verbosity flag
 
-        lang: str - language of output, can be `en` or `ru`
+        lang: Literal['ru', 'en'] - language of output, can be `en` or `ru`
 
-        out: str - output format, defaults to `polars`
+        out: Literal['pandas', 'polars', 'polars_lazy'] - output format, defaults to `polars`
 
         timeout: int - timeout time between failed GET requests, in seconds
 
@@ -420,13 +621,13 @@ def list_securities(q: str,
 
 
 #/iss/securities/[security]
-@TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.csv?')
+@QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.json?')
 def security_specs(tickers: str | Iterable[str],
                    primary_board: bool | Iterable[bool] = True,
                    start: int | Iterable[int] = 0,
-                   lang: str | Iterable[str]= 'en',
+                   lang: Literal['ru', 'en'] | Iterable[str]= 'en',
                    verbose: bool = True,
-                   out: str | Iterable[str] = 'polars',
+                   out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
                    timeout: int = 5,
                    ) -> dict[str, pl.DataFrame | pl.LazyFrame | pd.DataFrame]:
 
@@ -445,9 +646,9 @@ def security_specs(tickers: str | Iterable[str],
 
         verbose:bool - verbosity, default is True
 
-        lang: str | Iterable[str] - language of output, can be 'en' or 'ru', default is en
+        lang: Literal['ru', 'en'] | Iterable[str] - language of output, can be 'en' or 'ru', default is en
 
-        out: str | Iterable[str] - output format for each ticker, can be 'polars', 'pandas' or
+        out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] - output format for each ticker, can be 'polars', 'pandas' or
             'polars_lazy'
 
     Outputs:
@@ -463,9 +664,9 @@ def security_specs(tickers: str | Iterable[str],
 @TickerFunctionFactory(base_url="https://iss.moex.com/iss/securities/{}/indices.csv?")
 def indxs4secs(tickers: str | Iterable[str],
                only_actual: bool | Iterable[bool] = True,
-               lang: str | Iterable[str] = 'en',
+               lang: Literal['ru', 'en'] | Iterable[str] = 'en',
                verbose: bool = True,
-               out: str | Iterable[str] = 'polars',
+               out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
                timeout: int = 5,
                ) -> dict[str, pd.DataFrame | pl.LazyFrame | pl.DataFrame]:
 
@@ -494,9 +695,9 @@ def indxs4secs(tickers: str | Iterable[str],
 @TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/aggregates.csv?')
 def agg_info(tickers: str | Iterable[str],
              dates: str | Iterable[str] = ('2020-06-05',),
-             lang: str | Iterable[str]= ('en',),
+             lang: Literal['ru', 'en'] | Iterable[str]= ('en',),
              verbose: bool = True,
-             out: str | Iterable[str] = 'polars',
+             out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
              timeout: int = 5,
              ) -> dict[str, str | bool | Iterable[str]]:
     '''
@@ -513,7 +714,7 @@ def agg_info(tickers: str | Iterable[str],
 
         verbose: bool - verbosity toggle, default is False
 
-        lang: str | Iterable[str] - language of output, can be 'en' or 'ru', default is en
+        lang: Literal['ru', 'en'] | Iterable[str] - language of output, can be 'en' or 'ru', default is en
 
 
     Outputs:
@@ -526,7 +727,7 @@ def agg_info(tickers: str | Iterable[str],
 #/iss/index 
 def market_info(is_traded: bool = True,
                 hide_inactive: bool = True,
-                lang: str = 'en'
+                lang: Literal['ru', 'en'] = 'en'
                 ) -> dict[str, pl.DataFrame]:
 
     '''
@@ -572,8 +773,8 @@ def _pre_turnovers(is_tonight_session: bool = True,
                    start: dt.date | None = None,
                    end: dt.date = dt.datetime.now().date,
                    verbose: bool = False,
-                   lang: str = 'en',
-                   out: str = 'polars',
+                   lang: Literal['ru', 'en'] = 'en',
+                   out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
                    timeout: int = 5
                    ) -> dict[str, Any]:
 
@@ -589,8 +790,8 @@ def turnovers(is_tonight_session: bool = True,
               start: dt.date | None = None,
               end: dt.date = dt.datetime.now(),
               verbose: bool = False,
-              lang: str = 'en',
-              out: str = 'polars',
+              lang: Literal['ru', 'en'] = 'en',
+              out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
               timeout: int = 5
               ) -> pl.DataFrame | pl.LazyFrame | pd.DataFrame:
 
