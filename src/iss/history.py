@@ -6,14 +6,30 @@ import requests as rq
 from urllib.parse import urlencode
 from typing import Iterable
 
-from iss.base import OffsetFunctionFactory
+from iss.base import OffsetFunctionFactory, QueryFunctionFactory
 from iss._utils import *
 
 __all__ = ['download', 'trading_listing']
 
 
+#helper
+@QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/boards/{}/securities/{}/candles.csv",
+                      unrelated_args=,
+                      to_format=,)
+def _get_candles_part(**kwargs) -> pl.DataFrame:
+
+    '''
+    Helper function to fetch candle data 
+    '''
+
+    return locals()
+
+
+
 #439
-@OffsetFunctionFactory(base_url='https://iss.moex.com/iss/history/engines/{}/markets/{}/securities/{}.csv?',
+@OffsetFunctionFactory(base_url={
+    'engine_and_market' : 'https://iss.moex.com/iss/history/engines/{}/markets/{}/securities/{}.csv?',
+    'engine_and_market_and_board' : 'https://iss.moex.com/iss/engines/{}/markets/{}/boards/{}/securities/{}/candles.csv?'},
                        unrelated_args=('verbose', 'lang', 'timeout', 'out'),
                        to_format=('engine', 'market', 'security'),
                        increment_arg='start',
@@ -22,6 +38,7 @@ __all__ = ['download', 'trading_listing']
 def download(security: str ,
              engine: str = 'stock',
              market: str = 'shares',
+             board: str | None = None,
              sort_order: str ='asc',
              st: dt.date = dt.date(2014, 1, 1), 
              end: dt.date = dt.date(2037, 12, 31),
@@ -62,6 +79,19 @@ def download(security: str ,
 
 
     total = np.ceil((end - st).days / 100).astype(int)
+
+    kwargs = locals()
+    kwargs['start'] = 0
+    kwargs['limit'] = 100
+    kwargs['from'] = kwargs['st']
+    kwargs['till'] = kwargs['end']
+    kwargs.pop('st')
+    kwargs.pop('end')
+
+    if board is None:
+        case = 'engine_and_market'
+    else:
+        case = 'engine_and_market_and_board'
 
     kwargs = locals()
     kwargs['start'] = 0

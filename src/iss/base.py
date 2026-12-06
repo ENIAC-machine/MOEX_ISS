@@ -194,7 +194,7 @@ class Security:
 class AbstractFunctionFactory(ABC):
 
     def __init__(self,
-                 base_url: str,
+                 base_url: str | dict[str, str],
                  unrelated_args: Iterable[str],
                  to_format: Iterable[str]
                  ) -> None:
@@ -445,6 +445,10 @@ class QueryFunctionFactory(AbstractFunctionFactory):
         return wrapper
 
 
+#TODO: make a base_url able to accept a dict with codes and urls to use
+#for the case when we can have different queries with identical syntax for one data
+#take candles as an example. Thus we want to switch to different queries depending on what
+#user passed/ scenarios
 class OffsetFunctionFactory(AbstractFunctionFactory):
 
     __slots__ = ['base_url', 'unrelated_args',
@@ -452,7 +456,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                  'increment_arg', 'increment']
 
     def __init__(self,
-                 base_url: str,
+                 base_url: str | dict[str, str],
                  unrelated_args: Iterable[str],
                  to_format: Iterable[str] = tuple(),
                  trouble_cols: Iterable[str] = tuple(),
@@ -489,15 +493,26 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
             For OffsetFunctionFactory it is iteratively sending a GET request with slightly
                 changing parameters the change (offset) is determined by the function
             
-            Any function wrapped must also pass the `total` argument, which is `end` - `start`. 
+            Every function wrapped must also pass the `total` argument, which is `end` - `start`. 
             It was done because these can of different dtype like datetime, so the handling of that
             is outsources to preprocessing inside the function
+
+            Every function wrapped must also pass the `case` argument if base_url is a dictionary.
+            `case` must correspond to one of the keys of the dictionary
             '''
 
             #always expect function to returns locals() 
             kwargs = func(*args, **kwargs)
-            
-            base_query = self.base_url.format(*[kwargs[nm] for nm in self.to_format])
+           
+            if isinstance(self.base_url, dict):
+                assert 'case' in kwargs.keys(), "You didn't pass the `case` variable!"
+
+                base_query: str = self.base_url[kwargs['case']]
+
+            else:
+                base_query: str = self.base_url
+
+            base_query: str = base_query.format(*[kwargs[nm] for nm in self.to_format])
 
             dfs = []
            
