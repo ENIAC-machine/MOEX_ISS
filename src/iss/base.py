@@ -568,7 +568,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
 
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/bondization.json',
                       unrelated_args=(),
-                      to_format=('secid'))
+                      to_format=('secid', ))
 def bondization(secid: str) -> dict[str, pl.DataFrame]:
     '''
 
