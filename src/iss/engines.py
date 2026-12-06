@@ -277,13 +277,13 @@ def securities_in_market_info(
         marketprice_board: int = 0,
         primary_board: int = 0, #can be 1
         index: str | None = None,
-        security_collection,
-        previous_session,
+        security_collection: Any | None = None,
+        previous_session: Any | None = None,
         securities: Iterable[str] | None = None,
         sort_column: str | None = None,
         sort_order: Literal["asc", "desc"] | None = None,
-        leaders,
-        nearest,
+        leaders: Any | None = None,
+        nearest: Any | None = None,
         assets: Iterable[str] | None = None,
         sectypes: Iterable[str] | None = None,
         lang: Literal["ru", "en"] = "en",
@@ -304,7 +304,7 @@ def securities_in_market_info(
 #347
 #TODO: add documentation and section-specific arguments
 @QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}.json?",
-                      to_format=("engine", "market", "security")
+                      to_format=("engine", "market", "security"),
                       unrelated_args=())
 def security_info(
         engine: str,
@@ -313,13 +313,13 @@ def security_info(
         marketprice_board: int = 0,
         primary_board: int = 0, #can be 1
         index: str | None = None,
-        security_collection,
-        previous_session,
+        security_collection: Any | None = None,
+        previous_session: Any | None = None,
         securities: Iterable[str] | None = None,
         sort_column: str | None = None,
         sort_order: Literal["asc", "desc"] | None = None,
-        leaders,
-        nearest,
+        leaders: None = None,
+        nearest: None = None,
         assets: Iterable[str] | None = None,
         sectypes: Iterable[str] | None = None,
         lang: Literal["ru", "en"] = "en",

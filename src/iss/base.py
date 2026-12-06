@@ -16,6 +16,7 @@ from typing import Callable, Iterable, Any, Literal
 
 from iss._utils import *
 
+
 '''
 
 This is the basic commands that can't be attributed to any distinct branch of commands in the MOEX ISS API
@@ -67,7 +68,7 @@ class Security:
 
     def __init__(self,
                  ticker: str,
-                 date: date = datetime.now().date(),
+                 date: date = dt.datetime.now().date(),
                  verbose: bool = False
                  ) -> None:
         '''
@@ -96,7 +97,7 @@ class Security:
                                f'on {ticker}...'))
 
                     data[2] = str(data[2]) if data[3] == 'string' else\
-                            datetime.strptime(data[2], '%Y-%m-%d').date() if\
+                            dt.datetime.strptime(data[2], '%Y-%m-%d').date() if\
                                 data[3] == 'date' else\
                             bool(data[2]) if data[3] == 'boolean' else\
                             float(data[2]) if data[3] == 'number' else\
@@ -128,7 +129,7 @@ class Security:
         i_date, i_val = cols.index('coupondate'), cols.index('value')
 
         self.date = date
-        pairs = [(datetime.strptime(r[i_date], "%Y-%m-%d").date(), r[i_val])
+        pairs = [(dt.datetime.strptime(r[i_date], "%Y-%m-%d").date(), r[i_val])
                  for r in package['coupons']['data']]
         pairs = [(d, v) for d, v in pairs if (d - self.date).days > 0]
 
@@ -147,7 +148,7 @@ class Security:
 
     #Here we use the Yield Curve Model to predict the ZCYC for future dates
     def calculate_PV(self,
-                     date: datetime.date | None = None,
+                     date: dt.datetime.date | None = None,
                      calc_type: Literal['PV', 'D'] = 'PV'):
 
         if date is None:
@@ -157,7 +158,7 @@ class Security:
 
             if calc_type == 'PV':
 
-                if date <= datetime.now().date():
+                if date <= dt.datetime.now().date():
 
                     #get ZCYC for the corresponding engines (right now we average over engines)
                     
@@ -182,9 +183,9 @@ class Security:
                     #here we are in the projection territory 
                     
 
+                    ...
 
-
-                self.PV = self.facevalue / np.exp()
+         #       self.PV = self.facevalue / np.exp()
 
         return 1
 
@@ -621,7 +622,7 @@ def list_securities(q: str,
 
 
 #/iss/securities/[security]
-@QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.json?')
+@TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.json?')
 def security_specs(tickers: str | Iterable[str],
                    primary_board: bool | Iterable[bool] = True,
                    start: int | Iterable[int] = 0,
