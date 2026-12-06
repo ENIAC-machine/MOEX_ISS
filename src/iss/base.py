@@ -24,7 +24,7 @@ This is the basic commands that can't be attributed to any distinct branch of co
 
 '''
 
-__all__ = ['list_securities', 'security_specs', 'indxs4secs',
+__all__ = ['list_securities', 'security_specs', 'bondization', 'indxs4secs',
            'agg_info', 'market_info', 'turnovers',
            'turnover_cols']
 
@@ -563,6 +563,26 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                
 
         return wrapper
+
+
+
+@QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/bondization.json',
+                      unrelated_args=(),
+                      to_format=('secid'))
+def bondization(secid: str) -> dict[str, pl.DataFrame]:
+    '''
+
+    Returns the information on coupon schedule, amortization and offers for a bond
+
+    Inputs:
+        
+        secid: ID of a security that is a bond
+
+    '''
+
+    return locals()
+
+
 
 #iss/securities
 @OffsetFunctionFactory(base_url='https://iss.moex.com/iss/securities.csv?',
