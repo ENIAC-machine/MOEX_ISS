@@ -2,6 +2,7 @@ import pandas as pd
 import polars as pl
 import numpy as np
 import datetime as dt
+import requests as rq
 
 import inspect
 
