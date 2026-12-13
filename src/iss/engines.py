@@ -76,7 +76,6 @@ def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
                       unrelated_args=('engine'),
                       to_format=('engine')
                       )
-@add_base_args
 def engine_zcyc(engine:str,
                 date: str,
                 lang: str = 'en',
@@ -248,7 +247,6 @@ def available_markets(engine: str,
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}.json?',
                       unrelated_args=(),
                       to_format=('engine', 'market'))
-@add_base_args
 def market_info(engine: str,
                 market: str,
                 lang: str = 'en',
@@ -275,7 +273,6 @@ def market_info(engine: str,
 @QueryFunctionFactory(base_url="https://iss/engines/{}/markets/{}/securities.json?",
                       unrelated_args=(),
                       to_format=('engine', 'market'))
-@add_base_args
 def securities_in_market_info(
         engine: str,
         market: str,
@@ -312,7 +309,6 @@ def securities_in_market_info(
 @QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}.json?",
                       to_format=("engine", "market", "security"),
                       unrelated_args=())
-@add_base_args
 def security_info(
         engine: str,
         market: str,
@@ -393,7 +389,6 @@ def secstats(engine: str,
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/zcyc.json?',
                       unrelated_args=('engine',),
                       to_format=('engine',))
-@add_base_args
 def market_zcyc(engine: str,
                 lang: str = 'en',
                 frm: str = '2000-01-01',

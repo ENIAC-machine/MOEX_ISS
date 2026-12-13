@@ -198,6 +198,25 @@ class Security:
 
 
 def add_base_args(func: Callable) -> Callable[..., Any]:
+    
+    '''
+    There are some basic arguments, which should be present 
+        in every function that uses the class decorators like
+        TickerFunctionFactory and so on. Nobody wants to write
+        those manually every time so I added this decorator
+        that would add them automatically, also made it
+        backward compatible with all the function that have
+        a subset of the base arguments 
+
+
+    Inputs:
+        func: Callable - a function bro, do I really need to
+            spell it out for ya?
+
+    Outputs:
+        Callable - who would've guessed, right?
+
+    '''
 
     sig = inspect.signature(func) #get the function signature dynamically
     params = list(sig.parameters.values()) #list the params of the func 
@@ -644,6 +663,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/bondization.json',
                       unrelated_args=(),
                       to_format=('secid', ))
+@add_base_args
 def bondization(secid: str) -> dict[str, pl.DataFrame]:
     '''
 
@@ -831,10 +851,10 @@ def agg_info(tickers: str | Iterable[str],
     return locals()
 
 #/iss/index 
-#TODO: modify this to use get_session()
 def market_info(is_traded: bool = True,
                 hide_inactive: bool = True,
-                lang: Literal['ru', 'en'] = 'en'
+                lang: Literal['ru', 'en'] = 'en',
+                cert: Literal['ru', 'ssl'] = 'ru'
                 ) -> dict[str, pl.DataFrame]:
 
     '''
@@ -856,13 +876,14 @@ def market_info(is_traded: bool = True,
 
     '''
 
-    check_connection()
+    check_connection(cert)
+    
+    session = get_session(cert)
 
     url=f'https://iss.moex.com/iss/index.json?lang={lang}&is_traded={is_traded}&hide_inactive={hide_inactive}'
     
-    res = rq.get(url)
+    res = session.get(url)
     res.raise_for_status()
-   
     res = res.json()
 
     info = {}
@@ -894,14 +915,14 @@ def _pre_turnovers(is_tonight_session: bool = True,
     return locals()
 
 #/iss/moex/turnovers
-#TODO: modify to use get_session()
 def turnovers(is_tonight_session: bool = True,
               start: dt.date | None = None,
               end: dt.date = dt.datetime.now(),
               verbose: bool = False,
               lang: Literal['ru', 'en'] = 'en',
               out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
-              timeout: int = 5
+              timeout: int = 5,
+              cert: Literal['ru', 'ssl'] = 'ru'
               ) -> pl.DataFrame | pl.LazyFrame | pd.DataFrame:
 
     '''
@@ -927,7 +948,7 @@ def turnovers(is_tonight_session: bool = True,
 
     '''
     
-    check_connection()
+    check_connection(cert)
 
     start = end - dt.timedelta(days=1) if start is None else start
 
@@ -937,9 +958,9 @@ def turnovers(is_tonight_session: bool = True,
     return df.with_columns(pl.col('UPDATETIME').str.to_datetime(strict=False)).filter(pl.col('UPDATETIME') >= start)
 
 #/iss/moex/turnovers/columns
-#TODO:modify to use get_session()
 def turnover_cols(lang:str='en',
-                  timeout: int = 5
+                  timeout: int = 5,
+                  cert: Literal['ru', 'ssl'] = 'ru'
                   )->pl.DataFrame:
     '''
 
@@ -954,9 +975,10 @@ def turnover_cols(lang:str='en',
 
     '''
 
-    check_connection()
+    check_connection(cert=cert)
     query = rf"https://iss.moex.com/iss/engines/stock/turnovers/columns.csv?lang={lang}"
-    res = rq.get(query, timeout=timeout)
+    session = get_session(cert=cert)
+    res = session.get(query, timeout=timeout)
     res.raise_for_status()
     return pl.read_csv(source=BytesIO(res.content),
                        encoding='cp1251',
