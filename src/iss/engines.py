@@ -18,7 +18,7 @@ filterwarnings('default')
 __all__ = ['available_engines', 'engine_info', 'engine_zcyc',
            'candles', 'available_markets', 'market_info',
            'secstats', 'market_zcyc', 'market_orderbook_info',
-           'res_intra']
+           'res_intra', 'engine_turnovers']
 
 
 #ENGINES
@@ -105,6 +105,35 @@ def engine_zcyc(engine:str,
     '''
 
     return locals()
+
+
+@QueryFunctionFactory(
+    base_url="https://iss.moex.com/iss/engines/{}/turnovers.json?",
+    to_format=("engine",),
+    unrelated_args={"cert"},
+)
+def engine_turnovers(
+    lang: Literal["ru", "en"] = "en",
+    cert: Literal["ru", "ssl"] = "ru",
+    *,
+    engine: str = "stock",
+) -> dict[str, pl.DataFrame]:
+    '''
+    Get turnover data for a trading engine.
+    Corresponds to https://iss.moex.com/iss/reference/413
+
+    Inputs:
+        lang: str - language of the output, can be `en` or `ru`, defaults to `en`
+        cert: str - certificate mode, can be `ru` or `ssl`, defaults to `ru`
+        engine: str - target trading engine, defaults to `stock`
+
+    Outputs:
+        dict[str, pl.DataFrame] - turnover tables keyed by ISS block name.
+        `turnovers` contains the current figures and `turnoversprevdate` contains
+        the figures for the previous date.
+    '''
+    return locals()
+
 
 @TableFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}/candles.csv?',
                        unrelated_args=('verbose', 'out', 'timeout'),
