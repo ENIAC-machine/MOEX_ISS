@@ -8,6 +8,7 @@ from warnings import warn, filterwarnings
 from urllib.parse import urlencode
 from datetime import datetime, date, timedelta
 from tqdm.auto import tqdm
+from io import BytesIO
 
 from iss.base import QueryFunctionFactory, TableFunctionFactory, add_base_args
 from iss._utils import *
@@ -21,8 +22,9 @@ __all__ = ['available_engines', 'engine_info', 'engine_zcyc',
 
 
 #ENGINES
-#TODO: modify to use get_session()
-def available_engines(lang: str = 'en') -> pl.DataFrame:
+def available_engines(lang: Literal['ru', 'en'] = 'en',
+                      cert: Literal['ru', 'ssl'] = 'ru'
+                      ) -> pl.DataFrame:
 
     '''
     Corresponds to iss.moex.com/iss/reference/391
@@ -32,14 +34,20 @@ def available_engines(lang: str = 'en') -> pl.DataFrame:
         lang: str - preffered language, can be `en` or `ru`
     '''
 
-    return pl.read_csv(f'https://iss.moex.com/iss/engines.csv?lang={lang}',
+    session = get_session(cert=cert)
+    res = session.get(f'https://iss.moex.com/iss/engines.csv?lang={lang}')
+    res.raise_for_status()
+
+    return pl.read_csv(BytesIO(res.content),
                        skip_rows=2,
                        has_header=True,
                        encoding='cp1251',
                        separator=';')
 
-#TODO: modify to use get_session()
-def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
+def engine_info(engine: str,
+                lang: Literal['ru', 'en'] = 'en',
+                cert: Literal['ru', 'ssl'] = 'ru'
+                ) -> dict[str, pl.DataFrame]:
 
     '''
     https://iss.moex.com/iss/reference/397
@@ -54,9 +62,10 @@ def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
         engine info in dict format 
     '''
 
-    check_connection()
-    
-    res = rq.get(f'https://iss.moex.com/iss/engines/{engine}.json?lang={lang}')
+    check_connection(cert=cert)
+
+    session = get_session(cert=cert)
+    res = session.get(f'https://iss.moex.com/iss/engines/{engine}.json?lang={lang}')
     res.raise_for_status()
    
     res = res.json()
@@ -219,9 +228,9 @@ def candles(tickers: str | Iterable[str],
     return dfs
 
 #MARKETS
-#TODO: modify to use get_session()
 def available_markets(engine: str,
-                      lang: str = 'en',
+                      lang: Literal['ru', 'ssl'] = 'en',
+                      cert: Literal['ru', 'ssl'] = 'ru'
                       ) -> pl.DataFrame:
 
     '''
@@ -236,9 +245,14 @@ def available_markets(engine: str,
         market info as a polars DataFrame
     '''
 
-    check_connection()
+    check_connection(cert=cert)
 
-    return pl.read_csv(f'https://iss.moex.com/iss/engines/{engine}/markets.csv?lang={lang}',
+    session = get_session(cert=cert)
+
+    res = session.get(f'https://iss.moex.com/iss/engines/{engine}/markets.csv?lang={lang}')
+    res.raise_for_status()
+
+    return pl.read_csv(BytesIO(res.content),
                        skip_rows=2,
                        has_header=True,
                        encoding='cp1251',
@@ -339,13 +353,13 @@ def security_info(
     return locals()
 
 
-#TODO: modify to use get_session()
 def secstats(engine: str,
              market: str,
              lang: str = 'en',
              trading_session: int = 1,
              securities: Iterable[str] = ('GAZP',),
-             board_id: Sequence[str] = ('TQBR',)
+             board_id: Sequence[str] = ('TQBR',),
+             cert: Literal['ru', 'ssl'] = 'ru'
              ) -> pl.DataFrame:
 
     '''
@@ -365,7 +379,7 @@ def secstats(engine: str,
 
     '''
    
-    check_connection()
+    check_connection(cert=cert)
 
     if len(board_id) > 10:
         raise ValueError(f'Expected 10 or less values in board_id, got {len(board_id)}')
@@ -380,7 +394,10 @@ def secstats(engine: str,
                            'boardid' : ','.join(board_id)
                            })
 
-    return pl.read_csv(url,
+    session = get_session(cert=cert)
+    res = session.get(url)
+
+    return pl.read_csv(BytesIO(res.content),
                        encoding='cp1251',
                        separator=';',
                        skip_rows=2,
@@ -412,10 +429,10 @@ def market_zcyc(engine: str,
 
     return kwargs
 
-#TODO: modify to use get_session()
 def market_orderbook_info(engine: str,
                           market: str,
-                          lang: str = 'en'
+                          lang: Literal['ru', 'en'] = 'en',
+                          cert: Literal['ru', 'ssl'] = 'ru'
                           ) -> dict[str, pl.DataFrame]:
     '''
     Gives info on the orderbook for the particular market
@@ -431,11 +448,12 @@ def market_orderbook_info(engine: str,
 
     '''
 
-    check_connection()
+    check_connection(cert=cert)
 
     url=f'https://iss.moex.com/iss/engines/{engine}/markets/{market}.json?lang={lang}/orderbook'
     
-    res = rq.get(url)
+    session = get_session(cert=cert)
+    res = session.get(url)
     res.raise_for_status()
    
     res = res.json()
@@ -447,7 +465,6 @@ def market_orderbook_info(engine: str,
 
     return info
 
-#TODO: modify to use get_session()
 def res_intra(engine: str | Iterable[str],
               market: str | Iterable[str],
               secstats: int | Iterable[int]=0,
@@ -455,7 +472,8 @@ def res_intra(engine: str | Iterable[str],
               securities: str | Sequence[str]='',
               boardid: str | Iterable[str]='',
               verbose: bool = True,
-              lang: str = 'en'
+              lang: Literal['ru', 'en'] = 'en',
+              cert: Literal['ru', 'ssl'] = 'ru'
               ) -> dict[str, pl.DataFrame]:
 
     '''
@@ -485,13 +503,14 @@ def res_intra(engine: str | Iterable[str],
     '''
 
 
-    check_connection()
+    check_connection(cert=cert)
 
     base_url = f'https://iss.moex.com/iss/engines/{engine}/markets/{market}/secstats.csv?' 
         
 
     sec_info: dict[str, pl.DataFrame] = {}
     idx = 0
+    session = get_session(cert=cert)
     for idx in tqdm(range(0, len(securities), 10),
                     desc=f'Fething data',
                     disable=not verbose,
@@ -505,7 +524,10 @@ def res_intra(engine: str | Iterable[str],
                                     'securities' : ','.join(securities[idx : idx+10])
                                     })
 
-        df = pl.read_csv(url,
+        res = session.get(url)
+        res.raise_for_status()
+
+        df = pl.read_csv(BytesIO(res.content),
                          encoding='cp1251',
                          has_header=True,
                          skip_rows=2,

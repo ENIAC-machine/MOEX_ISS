@@ -491,10 +491,6 @@ class QueryFunctionFactory(AbstractFunctionFactory):
         return wrapper
 
 
-#TODO: make a base_url able to accept a dict with codes and urls to use
-#for the case when we can have different queries with identical syntax for one data
-#take candles as an example. Thus we want to switch to different queries depending on what
-#user passed/ scenarios
 class OffsetFunctionFactory(AbstractFunctionFactory):
 
     __slots__ = ['base_url', 'unrelated_args',
@@ -628,7 +624,6 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                
 
         return wrapper
-
 
 
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/bondization.json',
