@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from datetime import datetime, date, timedelta
 from tqdm.auto import tqdm
 
-from iss.base import QueryFunctionFactory, TickerFunctionFactory, add_base_args
+from iss.base import QueryFunctionFactory, TableFunctionFactory, add_base_args
 from iss._utils import *
 
 filterwarnings('default')
@@ -97,16 +97,16 @@ def engine_zcyc(engine:str,
 
     return locals()
 
-@TickerFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}/candles.csv?',
-                       unrelated_args=['verbose', 'out', 'timeout'],
-                       to_format=['engine', 'market', 'tickers'])
+@TableFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}/candles.csv?',
+                       unrelated_args=('verbose', 'out', 'timeout'),
+                       to_format=('engine', 'market', 'ticker'))
 @add_base_args
 def _candle_single_day(engine: str,
                        market: str,
-                       tickers: str | Iterable[str],
-                       st: date | Iterable[date],
-                       end: date | Iterable[date],
-                       interval: int | Iterable[int] = 10,
+                       ticker: str,
+                       st: date ,
+                       end: date,
+                       interval: int = 10,
                        verbose: bool = False,
                        out: str = 'polars',
                        timeout: int = 5

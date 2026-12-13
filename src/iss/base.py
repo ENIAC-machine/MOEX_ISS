@@ -24,7 +24,7 @@ This is the basic commands that can't be attributed to any distinct branch of co
 
 '''
 
-__all__ = ['list_securities', 'security_specs', 'bondization', 'indxs4secs',
+__all__ = ['list_securities', 'security_specs', 'bondization', 'indxs4sec',
            'agg_info', 'market_info', 'turnovers',
            'turnover_cols']
 
@@ -183,8 +183,6 @@ class Security:
                                 )[2:]
                             )
 
-                    print(zcyc)
-
                 else:
 
                     #here we are in the projection territory 
@@ -239,10 +237,6 @@ def add_base_args(func: Callable) -> Callable[..., Any]:
     @wraps(func)
     def wrapper(*args, **kwargs) -> Any:
 
-        print(locals())
-
-        print('WRAPPER AT WORK')
-
         #every such function should return locals()
         local_vars = func(*args, **kwargs)
 
@@ -252,8 +246,6 @@ def add_base_args(func: Callable) -> Callable[..., Any]:
         return local_vars 
     
     wrapper.__signature__ = new_sig
-
-    print(wrapper.__signature__)
 
     return wrapper 
 
@@ -295,9 +287,9 @@ class AbstractFunctionFactory(ABC):
         ...
 
 
-class TickerFunctionFactory(AbstractFunctionFactory):
+class TableFunctionFactory(AbstractFunctionFactory):
     '''
-    Decorator class to be used to create ticker functions 
+    Decorator class to be used to create functions that parse .csv requests
     '''
 
     #define slots cause we are based
@@ -305,8 +297,8 @@ class TickerFunctionFactory(AbstractFunctionFactory):
     
     def __init__(self,
                  base_url: str,
+                 to_format: Iterable[str],
                  unrelated_args: Iterable[str] | None = None,
-                 to_format: Iterable[str] = ['tickers']
                  ) -> None:
 
         '''
@@ -346,59 +338,41 @@ class TickerFunctionFactory(AbstractFunctionFactory):
 
             kwargs = func(*args, **kwargs)
 
-            new_kwargs = {k: ens_tuple(v) for k, v in kwargs.items() 
-                          if k in self.to_format
-                          }
-
-            new_kwargs = ens_same_length(new_kwargs)
-
-            for arg in self.unrelated_args:
-                if arg in kwargs:
-                    new_kwargs[arg] = kwargs[arg]
-            
-            kwargs = new_kwargs
-            del new_kwargs
+            kwargs_format = {k: v for k, v in kwargs.items() 
+                      if k in self.to_format
+                      }
 
             #raise error if shit hits the fan
             check_connection(kwargs['cert'])
 
-            ticker_descs = {}
-         
-            for idx, ticker in tqdm(enumerate(kwargs['tickers']),
-                                    desc='Processing tickers',
-                                    disable=not kwargs['verbose'],
-                                    leave=False
-                                    ):
-                
-                base_url_i = self.base_url.format(*[kwargs[fm][idx] for fm in self.to_format])
-                kwargs_i = {k : v[idx] for k, v in kwargs.items() 
-                            if k not in self.unrelated_args and\
-                                    k not in self.to_format and\
-                                    k != 'tickers'
-                            }
-                query = rf"{base_url_i}{urlencode(kwargs_i)}"
-                print(query)
-                session = get_session(kwargs['cert'])
-                res = session.get(query, timeout=kwargs['timeout'])
-                res.raise_for_status()
-                ticker_descs[ticker] = pl.read_csv(source=BytesIO(res.content),
-                                                   encoding='cp1251',
-                                                   skip_rows=2,
-                                                   has_header=True,
-                                                   quote_char=None,
-                                                   separator=';'
-                                                   )
+            base_url = self.base_url.format(*[kwargs_format[fm] for fm in self.to_format])
+            kwargs_encode = {k : v for k, v in kwargs.items() 
+                        if k not in self.unrelated_args and\
+                                k not in self.to_format
+                        }
+            query = rf"{base_url}{urlencode(kwargs_encode)}"
+            session = get_session(kwargs['cert'])
+            res = session.get(query, timeout=kwargs['timeout'])
+            res.raise_for_status()
+            df = pl.read_csv(
+                    source=BytesIO(res.content),
+                    encoding='cp1251',
+                    skip_rows=2,
+                    has_header=True,
+                    quote_char=None,
+                    separator=';'
+                    )
 
-                if kwargs['out'] == 'polars_lazy':
-                    ticker_descs[ticker] = ticker_descs[ticker].lazy()
+            if kwargs['out'] == 'polars_lazy':
+                df = df.lazy()
 
-                elif kwargs['out'] == 'pandas':
-                    ticker_descs[ticker] = ticker_descs[ticker].to_pandas()
+            elif kwargs['out'] == 'pandas':
+                df = df.to_pandas()
 
-                elif kwargs['out'] != 'polars':
-                    raise NotImplementedError
+            elif kwargs['out'] != 'polars':
+                raise NotImplementedError
 
-            return ticker_descs
+            return df 
 
         return wrapper 
 
@@ -502,7 +476,6 @@ class QueryFunctionFactory(AbstractFunctionFactory):
                                })
 
             session = get_session(cert=kwargs['cert'])
-            print(kwargs['cert'])
             res = session.get(url)
             res.raise_for_status()
            
@@ -591,8 +564,6 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
 
             check_connection(kwargs['cert'])
 
-
-            print(kwargs['cert'])
             session = get_session(kwargs['cert'])
 
             for i in tqdm(range(kwargs['total']),
@@ -735,8 +706,6 @@ def list_securities(q: str,
 
     total = 1_000_000 if end is None else end - start
 
-    print(locals())
-
     return locals()
 
 
@@ -780,20 +749,20 @@ def security_specs(ticker: str,
 
     '''
 
-    print(locals())
-
     return locals()
 
 #/iss/securities/[security]/indices
-@TickerFunctionFactory(base_url="https://iss.moex.com/iss/securities/{}/indices.csv?")
+@TableFunctionFactory(base_url="https://iss.moex.com/iss/securities/{}/indices.csv?",
+                      to_format=('ticker',))
 @add_base_args
-def indxs4secs(tickers: str | Iterable[str],
-               only_actual: bool | Iterable[bool] = True,
-               lang: Literal['ru', 'en'] | Iterable[str] = 'en',
-               verbose: bool = True,
-               out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
-               timeout: int = 5,
-               ) -> dict[str, pd.DataFrame | pl.LazyFrame | pl.DataFrame]:
+def indxs4sec(
+        ticker: str,
+        only_actual: bool = True,
+        lang: Literal['ru', 'en'] = 'en',
+        verbose: bool = True,
+        out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
+        timeout: int = 5,
+        ) -> pd.DataFrame | pl.LazyFrame | pl.DataFrame:
 
     '''
 
@@ -817,15 +786,16 @@ def indxs4secs(tickers: str | Iterable[str],
     return locals()
 
 #/iss/securities/[security]/aggregates
-@TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/aggregates.csv?')
+@TableFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/aggregates.csv?',
+                      to_format='ticker')
 @add_base_args
-def agg_info(tickers: str | Iterable[str],
-             dates: str | Iterable[str] = ('2020-06-05',),
-             lang: Literal['ru', 'en'] | Iterable[str]= ('en',),
+def agg_info(ticker: str,
+             date: str = '2020-06-05',
+             lang: Literal['ru', 'en'] = 'en',
              verbose: bool = True,
-             out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
+             out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
              timeout: int = 5,
-             ) -> dict[str, str | bool | Iterable[str]]:
+             ) -> [pl.DataFrame, pd.DataFrame, pl.LazyFrame]:
     '''
 
     Get aggregate info on one or multiple indices/securities.
@@ -1183,7 +1153,7 @@ MOEX_ISS_WRAPPED_ENDPOINTS = {
         "/iss/index" : market_info,
         "/iss/securities" : list_securities, 
         "/iss/securities/[security]" : security_specs, 
-        "/iss/securities/[security]/indices" : indxs4secs,
+        "/iss/securities/[security]/indices" : indxs4sec,
         "/iss/securities/[security]/aggregates" : agg_info,
         "/iss/turnovers" : turnovers,
         "/iss/turnovers/columns" : turnover_cols,
