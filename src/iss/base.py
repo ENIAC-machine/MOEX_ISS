@@ -500,7 +500,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
     def __init__(self,
                  base_url: str | dict[str, str],
                  unrelated_args: Iterable[str] | None = None,
-                 to_format: Iterable[str] = tuple(),
+                 to_format: Iterable[str] | dict[str, str] = tuple(),
                  trouble_cols: Iterable[str] = tuple(),
                  increment_arg : str = 'start',
                  increment: int | dt.timedelta = 100,
@@ -550,11 +550,11 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                 assert 'case' in kwargs.keys(), "You didn't pass the `case` variable!"
 
                 base_query: str = self.base_url[kwargs['case']]
-
+                to_format: Iterable[str] = self.to_format[kwargs['case']]
             else:
                 base_query: str = self.base_url
 
-            base_query: str = base_query.format(*[kwargs[nm] for nm in self.to_format])
+            base_query: str = base_query.format(*[kwargs[nm] for nm in to_format])
 
             dfs = []
 

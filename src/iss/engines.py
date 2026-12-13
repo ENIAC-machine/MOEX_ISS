@@ -82,8 +82,8 @@ def engine_info(engine: str,
     return info
 
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/zcyc.json?',
-                      unrelated_args=('engine'),
-                      to_format=('engine')
+                      unrelated_args=('engine',),
+                      to_format=('engine',)
                       )
 def engine_zcyc(engine:str,
                 date: str,

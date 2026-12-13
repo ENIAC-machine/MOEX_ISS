@@ -32,7 +32,10 @@ def _get_candles_part(**kwargs) -> pl.DataFrame:
     'engine_and_market' : 'https://iss.moex.com/iss/history/engines/{}/markets/{}/securities/{}.csv?',
     'engine_and_market_and_board' : 'https://iss.moex.com/iss/engines/{}/markets/{}/boards/{}/securities/{}/candles.csv?'},
                        unrelated_args=('verbose', 'lang', 'timeout', 'out'),
-                       to_format=('engine', 'market', 'security'),
+                       to_format={
+                           'engine_and_market' : ('engine', 'market', 'security'),
+                           'engine_and_market_and_board' : ('engine', 'market', 'board', 'security')
+                           },
                        increment_arg='start',
                        increment=100,
                        ignore_end=3)
