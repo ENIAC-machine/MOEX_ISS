@@ -193,6 +193,67 @@ class TestEngineZcyc:
 
 
 # ============================================================
+# engine_turnovers
+# ============================================================
+
+class TestEngineTurnovers:
+    def test_success_and_url_formatting(self, mocker, mock_response):
+        json_data = {
+            "turnovers": {
+                "columns": ["NAME", "VALTODAY"],
+                "data": [["shares", 10823.0]],
+            },
+            "turnoversprevdate": {
+                "columns": ["NAME", "VALTODAY"],
+                "data": [["shares", 5287.0]],
+            },
+        }
+        check_connection = mocker.patch.object(base_module, "check_connection")
+        session = mocker.Mock()
+        session.get.return_value = mock_response(json_data=json_data)
+        get_session = mocker.patch.object(base_module, "get_session", return_value=session)
+
+        result = engines.engine_turnovers(engine="stock", lang="ru", cert="ssl")
+
+        assert isinstance(result, dict)
+        assert result.keys() == json_data.keys()
+        assert all(isinstance(table, pl.DataFrame) for table in result.values())
+        assert result["turnovers"].row(0) == ("shares", 10823.0)
+        assert result["turnoversprevdate"].row(0) == ("shares", 5287.0)
+        check_connection.assert_called_once_with("ssl")
+        get_session.assert_called_once_with(cert="ssl")
+        session.get.assert_called_once_with(
+            "https://iss.moex.com/iss/engines/stock/turnovers.json?lang=ru"
+        )
+
+
+# ============================================================
+# market_turnovers
+# ============================================================
+
+class TestMarketTurnovers:
+    def test_success_and_url_formatting(self, mocker, mock_response, moex_csv):
+        content = moex_csv(headers=["NAME", "VALTODAY"], rows=[["bonds", 42.5]])
+        mocker.patch.object(base_module, "check_connection")
+        session = mocker.Mock()
+        session.get.return_value = mock_response(content=content)
+        get_session = mocker.patch.object(base_module, "get_session", return_value=session)
+
+        result = engines.market_turnovers(
+            engine="stock", market="bonds", lang="ru", cert="ssl", timeout=12
+        )
+
+        assert isinstance(result, pl.DataFrame)
+        assert result.columns == ["NAME", "VALTODAY"]
+        assert result.rows() == [("bonds", 42.5)]
+        get_session.assert_called_once_with("ssl")
+        session.get.assert_called_once_with(
+            "https://iss.moex.com/iss/engines/stock/markets/bonds/turnovers.csv?lang=ru",
+            timeout=12,
+        )
+
+
+# ============================================================
 # _candle_single_day
 # ============================================================
 
