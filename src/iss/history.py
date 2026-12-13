@@ -6,16 +6,17 @@ import requests as rq
 from urllib.parse import urlencode
 from typing import Iterable
 
-from iss.base import OffsetFunctionFactory, QueryFunctionFactory
+from iss.base import OffsetFunctionFactory, QueryFunctionFactory, add_base_args
 from iss._utils import *
 
 __all__ = ['download', 'trading_listing']
 
 
 #helper
+#UPD: wtf is this???
 @QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/boards/{}/securities/{}/candles.csv",
-                      unrelated_args=,
-                      to_format=,)
+                      unrelated_args=(),
+                      to_format=(),)
 def _get_candles_part(**kwargs) -> pl.DataFrame:
 
     '''
@@ -35,6 +36,7 @@ def _get_candles_part(**kwargs) -> pl.DataFrame:
                        increment_arg='start',
                        increment=100,
                        ignore_end=3)
+@add_base_args
 def download(security: str ,
              engine: str = 'stock',
              market: str = 'shares',
@@ -105,6 +107,7 @@ def download(security: str ,
 
 
 #489
+#TODO: remove the legacy abomination that is the @prep_kwargs decorator and modify to use get_session() 
 @prep_kwargs(unrelated_args=('lang', 'verbose'))
 def trading_listing(engine: str | Iterable[str] = 'stock',
                     market: str | Iterable[str] ='shares',

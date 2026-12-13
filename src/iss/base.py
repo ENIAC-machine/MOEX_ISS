@@ -29,8 +29,14 @@ __all__ = ['list_securities', 'security_specs', 'bondization', 'indxs4secs',
            'turnover_cols']
 
 
+BASE_ARGS: dict[str, dict[str, Any]] = {
+        'lang' : {'val' : 'en', 'annotation' : Literal['ru', 'en']},
+        'out' : {'val' : 'polars', 'annotation' : Literal['pandas', 'polars', 'lazy']},
+        'timeout' : {'val' : 5, 'annotation' : int},
+        'cert' : {'val' : 'ru', 'annotation' : Literal['ru', 'ssl']},
+        'verbose' : {'val' : False, 'annotation' : bool}
+             }
 
-VERIFY = None
 
 
 #TODO: make a method for OAS calculation 
@@ -191,12 +197,54 @@ class Security:
         return 1
 
 
+def add_base_args(func: Callable) -> Callable[..., Any]:
+
+    sig = inspect.signature(func) #get the function signature dynamically
+    params = list(sig.parameters.values()) #list the params of the func 
+
+    param_nms = list(map(lambda x: x.name, params))
+
+    for param_nm, param_attrs in BASE_ARGS.items():
+
+        if param_nm not in param_nms:
+
+            params.append(inspect.Parameter(param_nm,
+                                            inspect.Parameter.KEYWORD_ONLY,
+                                            default=param_attrs["val"],
+                                            annotation=param_attrs['annotation']
+                                            )
+                          )
+    
+    new_sig = sig.replace(parameters=params)
+
+    @wraps(func)
+    def wrapper(*args, **kwargs) -> Any:
+
+        print(locals())
+
+        print('WRAPPER AT WORK')
+
+        #every such function should return locals()
+        local_vars = func(*args, **kwargs)
+
+        for param_nm, param_attrs in BASE_ARGS.items():
+            local_vars[param_nm] = param_attrs['val']
+
+        return local_vars 
+    
+    wrapper.__signature__ = new_sig
+
+    print(wrapper.__signature__)
+
+    return wrapper 
+
+
 class AbstractFunctionFactory(ABC):
 
     def __init__(self,
                  base_url: str | dict[str, str],
-                 unrelated_args: Iterable[str],
-                 to_format: Iterable[str]
+                 to_format: Iterable[str],
+                 unrelated_args: Iterable[str] | None = None
                  ) -> None:
         
         '''
@@ -209,6 +257,9 @@ class AbstractFunctionFactory(ABC):
             to_format: Iterable[str] - the arguments to be used with `.format` to format a base_url
 
         '''
+
+        if unrelated_args is None:
+            unrelated_args = set(BASE_ARGS.keys())#
 
         self.base_url = base_url
         self.unrelated_args = unrelated_args
@@ -247,10 +298,9 @@ class TickerFunctionFactory(AbstractFunctionFactory):
             to_format: Iterable[str] - argumets that `base_url` lacks
         '''
 
-        if unrelated_args is None:
-            unrelated_args = {'verbose', 'out', 'timeout'} 
-
-        super().__init__(base_url, unrelated_args, to_format)
+        super().__init__(base_url=base_url,
+                         unrelated_args=unrelated_args,
+                         to_format=to_format)
 
 
     def __call__(self,
@@ -291,7 +341,7 @@ class TickerFunctionFactory(AbstractFunctionFactory):
             del new_kwargs
 
             #raise error if shit hits the fan
-            check_connection()
+            check_connection(kwargs['cert'])
 
             ticker_descs = {}
          
@@ -308,7 +358,9 @@ class TickerFunctionFactory(AbstractFunctionFactory):
                                     k != 'tickers'
                             }
                 query = rf"{base_url_i}{urlencode(kwargs_i)}"
-                res = rq.get(query, timeout=kwargs['timeout'])
+                print(query)
+                session = get_session(kwargs['cert'])
+                res = session.get(query, timeout=kwargs['timeout'])
                 res.raise_for_status()
                 ticker_descs[ticker] = pl.read_csv(source=BytesIO(res.content),
                                                    encoding='cp1251',
@@ -357,8 +409,8 @@ class QueryFunctionFactory(AbstractFunctionFactory):
 
     def __init__(self,
                  base_url: str,
-                 unrelated_args: Iterable[str],
                  to_format: Iterable[str],
+                 unrelated_args: Iterable[str] | None = None,
                  section_kwargs: dict[str, str] | None = None
                  ) -> None:
         '''
@@ -382,7 +434,7 @@ class QueryFunctionFactory(AbstractFunctionFactory):
         '''
 
 
-        super().__init__(base_url, unrelated_args, to_format)
+        super().__init__(base_url=base_url, unrelated_args=unrelated_args, to_format=to_format)
 
         self.section_kwargs = section_kwargs if section_kwargs is not None else {}
 
@@ -422,7 +474,7 @@ class QueryFunctionFactory(AbstractFunctionFactory):
                             kwargs[f"{section}.{kwarg_nm}"] = deepcopy(kwargs[kwarg])
                             del kwargs[kwarg]
 
-            check_connection()
+            check_connection(kwargs['cert'])
             
             url = self.base_url.format(*[kwargs[arg] for arg in self.to_format]) +\
                     urlencode({k : v for k, v in kwargs.items() if
@@ -430,7 +482,9 @@ class QueryFunctionFactory(AbstractFunctionFactory):
                                        k not in self.to_format
                                })
 
-            res = rq.get(url)
+            session = get_session(cert=kwargs['cert'])
+            print(kwargs['cert'])
+            res = session.get(url)
             res.raise_for_status()
            
             res = res.json()
@@ -457,7 +511,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
 
     def __init__(self,
                  base_url: str | dict[str, str],
-                 unrelated_args: Iterable[str],
+                 unrelated_args: Iterable[str] | None = None,
                  to_format: Iterable[str] = tuple(),
                  trouble_cols: Iterable[str] = tuple(),
                  increment_arg : str = 'start',
@@ -466,7 +520,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                  ignore_end: int | None = None 
                  ) -> None:
 
-        super().__init__(base_url, unrelated_args, to_format)
+        super().__init__(base_url=base_url, unrelated_args=unrelated_args, to_format=to_format)
         self.trouble_cols = trouble_cols
         self.increment = increment
         self.increment_arg = increment_arg
@@ -515,7 +569,13 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
             base_query: str = base_query.format(*[kwargs[nm] for nm in self.to_format])
 
             dfs = []
-           
+
+            check_connection(kwargs['cert'])
+
+
+            print(kwargs['cert'])
+            session = get_session(kwargs['cert'])
+
             for i in tqdm(range(kwargs['total']),
                           desc='Fetching data',
                           disable= not kwargs['verbose']):
@@ -527,7 +587,7 @@ class OffsetFunctionFactory(AbstractFunctionFactory):
                                                 })
 
 
-                res = rq.get(query, timeout=kwargs['timeout'])
+                res = session.get(query, timeout=kwargs['timeout'])
                 res.raise_for_status()
 
                 df_tmp = pl.read_csv(source=BytesIO(res.content),
@@ -604,6 +664,7 @@ def bondization(secid: str) -> dict[str, pl.DataFrame]:
                        unrelated_args={'out', 'verbose', 'timeout', 'total'},
                        to_format=(),
                        trouble_cols=('emitent_id', 'emitent_inn', 'emitent_okpo', 'regnumber'))
+@add_base_args
 def list_securities(q: str,
                     engine: str = 'stock',
                     trading: bool = True,
@@ -654,17 +715,21 @@ def list_securities(q: str,
 
     total = 1_000_000 if end is None else end - start
 
+    print(locals())
+
     return locals()
 
 
 #/iss/securities/[security]
-@TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.json?')
-def security_specs(tickers: str | Iterable[str],
-                   primary_board: bool | Iterable[bool] = True,
-                   start: int | Iterable[int] = 0,
-                   lang: Literal['ru', 'en'] | Iterable[str]= 'en',
+@QueryFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}.json?',
+                      to_format=('ticker',))
+@add_base_args
+def security_specs(ticker: str,
+                   primary_board: bool = True,
+                   start: int = 0,
+                   lang: Literal['ru', 'en'] = 'en',
                    verbose: bool = True,
-                   out: Literal['pandas', 'polars', 'polars_lazy'] | Iterable[str] = 'polars',
+                   out: Literal['pandas', 'polars', 'polars_lazy'] = 'polars',
                    timeout: int = 5,
                    ) -> dict[str, pl.DataFrame | pl.LazyFrame | pd.DataFrame]:
 
@@ -695,10 +760,13 @@ def security_specs(tickers: str | Iterable[str],
 
     '''
 
+    print(locals())
+
     return locals()
 
 #/iss/securities/[security]/indices
 @TickerFunctionFactory(base_url="https://iss.moex.com/iss/securities/{}/indices.csv?")
+@add_base_args
 def indxs4secs(tickers: str | Iterable[str],
                only_actual: bool | Iterable[bool] = True,
                lang: Literal['ru', 'en'] | Iterable[str] = 'en',
@@ -730,6 +798,7 @@ def indxs4secs(tickers: str | Iterable[str],
 
 #/iss/securities/[security]/aggregates
 @TickerFunctionFactory(base_url='https://iss.moex.com/iss/securities/{}/aggregates.csv?')
+@add_base_args
 def agg_info(tickers: str | Iterable[str],
              dates: str | Iterable[str] = ('2020-06-05',),
              lang: Literal['ru', 'en'] | Iterable[str]= ('en',),
@@ -762,6 +831,7 @@ def agg_info(tickers: str | Iterable[str],
     return locals()
 
 #/iss/index 
+#TODO: modify this to use get_session()
 def market_info(is_traded: bool = True,
                 hide_inactive: bool = True,
                 lang: Literal['ru', 'en'] = 'en'
@@ -806,6 +876,7 @@ def market_info(is_traded: bool = True,
                        unrelated_args={'verbose', 'out', 'end', 'total', 'timeout'},
                        increment_arg='date',
                        increment=dt.timedelta(days=1))
+@add_base_args
 def _pre_turnovers(is_tonight_session: bool = True,
                    start: dt.date | None = None,
                    end: dt.date = dt.datetime.now().date,
@@ -823,6 +894,7 @@ def _pre_turnovers(is_tonight_session: bool = True,
     return locals()
 
 #/iss/moex/turnovers
+#TODO: modify to use get_session()
 def turnovers(is_tonight_session: bool = True,
               start: dt.date | None = None,
               end: dt.date = dt.datetime.now(),
@@ -865,6 +937,7 @@ def turnovers(is_tonight_session: bool = True,
     return df.with_columns(pl.col('UPDATETIME').str.to_datetime(strict=False)).filter(pl.col('UPDATETIME') >= start)
 
 #/iss/moex/turnovers/columns
+#TODO:modify to use get_session()
 def turnover_cols(lang:str='en',
                   timeout: int = 5
                   )->pl.DataFrame:

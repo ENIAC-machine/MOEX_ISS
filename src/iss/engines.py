@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from datetime import datetime, date, timedelta
 from tqdm.auto import tqdm
 
-from iss.base import QueryFunctionFactory, TickerFunctionFactory
+from iss.base import QueryFunctionFactory, TickerFunctionFactory, add_base_args
 from iss._utils import *
 
 filterwarnings('default')
@@ -21,6 +21,7 @@ __all__ = ['available_engines', 'engine_info', 'engine_zcyc',
 
 
 #ENGINES
+#TODO: modify to use get_session()
 def available_engines(lang: str = 'en') -> pl.DataFrame:
 
     '''
@@ -37,6 +38,7 @@ def available_engines(lang: str = 'en') -> pl.DataFrame:
                        encoding='cp1251',
                        separator=';')
 
+#TODO: modify to use get_session()
 def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
 
     '''
@@ -74,6 +76,7 @@ def engine_info(engine: str, lang: str = 'en') -> dict[str, pl.DataFrame]:
                       unrelated_args=('engine'),
                       to_format=('engine')
                       )
+@add_base_args
 def engine_zcyc(engine:str,
                 date: str,
                 lang: str = 'en',
@@ -98,6 +101,7 @@ def engine_zcyc(engine:str,
 @TickerFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}/candles.csv?',
                        unrelated_args=['verbose', 'out', 'timeout'],
                        to_format=['engine', 'market', 'tickers'])
+@add_base_args
 def _candle_single_day(engine: str,
                        market: str,
                        tickers: str | Iterable[str],
@@ -216,7 +220,7 @@ def candles(tickers: str | Iterable[str],
     return dfs
 
 #MARKETS
-
+#TODO: modify to use get_session()
 def available_markets(engine: str,
                       lang: str = 'en',
                       ) -> pl.DataFrame:
@@ -244,6 +248,7 @@ def available_markets(engine: str,
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}.json?',
                       unrelated_args=(),
                       to_format=('engine', 'market'))
+@add_base_args
 def market_info(engine: str,
                 market: str,
                 lang: str = 'en',
@@ -270,6 +275,7 @@ def market_info(engine: str,
 @QueryFunctionFactory(base_url="https://iss/engines/{}/markets/{}/securities.json?",
                       unrelated_args=(),
                       to_format=('engine', 'market'))
+@add_base_args
 def securities_in_market_info(
         engine: str,
         market: str,
@@ -306,6 +312,7 @@ def securities_in_market_info(
 @QueryFunctionFactory(base_url="https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}.json?",
                       to_format=("engine", "market", "security"),
                       unrelated_args=())
+@add_base_args
 def security_info(
         engine: str,
         market: str,
@@ -336,7 +343,7 @@ def security_info(
     return locals()
 
 
-
+#TODO: modify to use get_session()
 def secstats(engine: str,
              market: str,
              lang: str = 'en',
@@ -386,6 +393,7 @@ def secstats(engine: str,
 @QueryFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/zcyc.json?',
                       unrelated_args=('engine',),
                       to_format=('engine',))
+@add_base_args
 def market_zcyc(engine: str,
                 lang: str = 'en',
                 frm: str = '2000-01-01',
@@ -409,6 +417,7 @@ def market_zcyc(engine: str,
 
     return kwargs
 
+#TODO: modify to use get_session()
 def market_orderbook_info(engine: str,
                           market: str,
                           lang: str = 'en'
@@ -443,6 +452,7 @@ def market_orderbook_info(engine: str,
 
     return info
 
+#TODO: modify to use get_session()
 def res_intra(engine: str | Iterable[str],
               market: str | Iterable[str],
               secstats: int | Iterable[int]=0,

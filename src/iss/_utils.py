@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import polars as pl
 import requests as rq
@@ -8,7 +9,8 @@ from functools import wraps
 from inspect import signature
 from tqdm import tqdm
 
-from typing import Any, Callable, Iterable
+from pathlib import Path
+from typing import Any, Callable, Iterable, Literal
 
 class GETError(Exception):    
     '''
@@ -30,8 +32,30 @@ class GETError(Exception):
         print(f'Returned status code is {self.response.status_code}\nStatus code description:\n{self.response.reason}')
 
 
+def get_session(cert: Literal['ru', 'ssl']) -> rq.sessions.Session:
+
+    if cert == 'ru':
+
+        path_bundle = Path(__file__).resolve().parent.parent.parent /\
+                "certs" / 'Russian_Trusted_Sub_CA_2024.pem'
+
+        session = rq.Session()
+        session.verify = str(path_bundle)
+
+        return session
+
+    elif cert == 'ssl':
+
+        session = rq.Session()
+
+        return session
+
+    else:
+        raise NotImplementedError('Only SSL and Russian Ministry of Digital (development???)')
+
+
 ''' Check conenction by pinging https://iss.moex.com/iss/reference/ and getting code 200 '''
-check_connection = lambda : None if rq.get(r'https://iss.moex.com/iss/reference/').status_code == 200 else rq.get(r'https://iss.moex.com/iss/reference/').raise_for_status()  
+check_connection = lambda cert: None if get_session(cert=cert).get(r'https://iss.moex.com/iss/reference/').status_code == 200 else rq.get(r'https://iss.moex.com/iss/reference/').raise_for_status()  
 
 ''' Ensure that the data is np.ndarray '''
 ens_tuple = lambda arr: tuple([arr]) if not isinstance(arr, Iterable) or isinstance(arr, str) else tuple(arr)
