@@ -228,6 +228,32 @@ class TestEngineTurnovers:
 
 
 # ============================================================
+# market_turnovers
+# ============================================================
+
+class TestMarketTurnovers:
+    def test_success_and_url_formatting(self, mocker, mock_response, moex_csv):
+        content = moex_csv(headers=["NAME", "VALTODAY"], rows=[["bonds", 42.5]])
+        mocker.patch.object(base_module, "check_connection")
+        session = mocker.Mock()
+        session.get.return_value = mock_response(content=content)
+        get_session = mocker.patch.object(base_module, "get_session", return_value=session)
+
+        result = engines.market_turnovers(
+            engine="stock", market="bonds", lang="ru", cert="ssl", timeout=12
+        )
+
+        assert isinstance(result, pl.DataFrame)
+        assert result.columns == ["NAME", "VALTODAY"]
+        assert result.rows() == [("bonds", 42.5)]
+        get_session.assert_called_once_with("ssl")
+        session.get.assert_called_once_with(
+            "https://iss.moex.com/iss/engines/stock/markets/bonds/turnovers.csv?lang=ru",
+            timeout=12,
+        )
+
+
+# ============================================================
 # _candle_single_day
 # ============================================================
 

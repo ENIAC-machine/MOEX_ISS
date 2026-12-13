@@ -18,7 +18,7 @@ filterwarnings('default')
 __all__ = ['available_engines', 'engine_info', 'engine_zcyc',
            'candles', 'available_markets', 'market_info',
            'secstats', 'market_zcyc', 'market_orderbook_info',
-           'res_intra', 'engine_turnovers']
+           'res_intra', 'engine_turnovers', 'market_turnovers']
 
 
 #ENGINES
@@ -133,6 +133,36 @@ def engine_turnovers(
         the figures for the previous date.
     '''
     return locals()
+
+
+@TableFunctionFactory(
+    base_url="https://iss.moex.com/iss/engines/{}/markets/{}/turnovers.csv?",
+    to_format=("engine", "market"),
+    unrelated_args={"cert", "timeout", "out"},
+)
+def market_turnovers(
+    lang: Literal["ru", "en"] = "en",
+    cert: Literal["ru", "ssl"] = "ru",
+    *,
+    engine: str = "stock",
+    market: str = "shares",
+    timeout: int = 5,
+) -> pl.DataFrame:
+    '''
+    Get turnover data for a market within a trading engine.
+    Corresponds to https://iss.moex.com/iss/reference/399
+
+    Inputs:
+        lang: str - language of the output, can be `en` or `ru`, defaults to `en`
+        cert: str - certificate mode, can be `ru` or `ssl`, defaults to `ru`
+        engine: str - target trading engine, defaults to `stock`
+        market: str - target market, defaults to `shares`
+        timeout: int - request timeout in seconds, defaults to 5
+
+    Outputs:
+        pl.DataFrame - market turnover data
+    '''
+    return {**locals(), "out": "polars"}
 
 
 @TableFunctionFactory(base_url='https://iss.moex.com/iss/engines/{}/markets/{}/securities/{}/candles.csv?',
