@@ -241,7 +241,7 @@ def add_base_args(func: Callable) -> Callable[..., Any]:
         local_vars = func(*args, **kwargs)
 
         for param_nm, param_attrs in BASE_ARGS.items():
-            local_vars[param_nm] = param_attrs['val']
+            local_vars.setdefault(param_nm, param_attrs['val'])
 
         return local_vars 
     
